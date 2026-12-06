@@ -52,9 +52,16 @@ import { ExecuteTerminalCommandArgsSchema } from './tools/execute_terminal_comma
 // --- Filesystem Helper Functions (Adapted from example.ts) ---
 
 // Basic security check - ensure path stays within workspace
+// A plain startsWith() also accepts sibling directories that share the prefix
+// (/work/app-secrets passes for /work/app), so compare via path.relative().
+function isWithin(root: string, target: string): boolean {
+    const rel = path.relative(root, target);
+    return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
 function validateWorkspacePath(requestedPath: string): string {
     const absolutePath = path.resolve(process.cwd(), requestedPath);
-    if (!absolutePath.startsWith(process.cwd())) {
+    if (!isWithin(process.cwd(), absolutePath)) {
         throw new Error(`Path traversal attempt detected: ${requestedPath}`);
     }
     return absolutePath;
@@ -108,7 +115,7 @@ async function searchFilesRecursive(
     if (entry.isDirectory()) {
       try {
           const realPath = await fs.realpath(fullPath);
-          if (realPath.startsWith(rootPath)) {
+          if (isWithin(rootPath, realPath)) {
              await searchFilesRecursive(rootPath, fullPath, pattern, excludePatterns, results);
           }
       } catch (e) {
